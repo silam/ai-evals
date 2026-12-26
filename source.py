@@ -47,7 +47,8 @@ FLUENCY = [  # needs only the text
     {"id": "l1", "text": "These boots are warm and dry. They fit well with thick socks."},
     {"id": "l2", "text": "boots boots is warm is warm the the boots is warm dry"},
 ]
-
+# evaluation functions for coherence follow.
+# Coherence is evaluated based on logical flow and consistency of the text.
 COHERENCE = [  # needs only the text
     {"id": "h1", "text": "The boot is waterproof. Because the boot is waterproof, it suits wet job sites."},
     {"id": "h2", "text": "The boot is waterproof. Bananas grow in warm climates. The boot is not waterproof."},
@@ -97,11 +98,17 @@ STOP = set("a an the is are was it its of to in on and or for with that this i d
            "has have be by as at from my you your our them they then".split())
 NEGATIONS = {"not", "no", "never", "cannot"}
 
-
+# =====================================================================
+# TEXT UTILITIES
+# =====================================================================
+# Extract words and content words from text.
+# The `words` function extracts all lowercase alphanumeric words from the text.
 def words(text):
     return re.findall(r"[a-z0-9]+", text.lower())
 
-
+# CONTENT EXTRACTION
+# Extract content words from text, ignoring stop words.
+# The `content` function returns a list of words from the text that are not in the STOP set.
 def content(text):
     return [w for w in words(text) if w not in STOP]
 
@@ -185,7 +192,7 @@ def correctness(prediction, reference):
     # high F1 indicates good overlap between prediction and reference.
     return {"exact": int(p == r), "f1": 2 * precision * recall / (precision + recall)}
 
-
+# 2. Relevance evaluation functions follow.
 def relevance(query, response):
     """2. Cosine similarity of word counts. Swap in embeddings for real use."""
 
@@ -218,7 +225,7 @@ def relevance(query, response):
     print(f"Cosine similarity: {dot / norm if norm else 0.0}")
     return dot / norm if norm else 0.0
 
-
+# 3. Faithfulness evaluation functions follow.
 def faithfulness(context, response, threshold=0.7):
     """3. Supported claims / total claims. One sentence = one claim here."""
 
@@ -236,26 +243,87 @@ def faithfulness(context, response, threshold=0.7):
     print(f"Faithfulness score: {score}")
     return {"score": score, "unsupported": unsupported}
 
-
+# 4. Fluency evaluation functions follow.
 def fluency(text):
     """4. Average of a repetition check and a sentence-form check."""
+    print("#################### Fluency evaluation:")
+    print(f"Text: {text}")
     w = words(text)
-    bigrams = list(zip(w, w[1:]))
+    print(f"Words: {w}")
+
+    # bigrams is a list of consecutive word pairs in the text
+    # Calculate bigram variety and stutter to assess repetition in the text.
+    # Bigram variety measures how diverse the bigrams are.
+    # Stutter measures how often the same word is repeated consecutively.
+    # The final fluency score combines bigram variety, stutter, and sentence form.
+    bigrams = list(zip(w, w[1:])) # Create bigrams from the list of words
+    print(f"Bigrams: {bigrams}")
+
+
+    print(f"Calculating bigram variety and stutter...")
     variety = len(set(bigrams)) / len(bigrams)
+    print(f"Bigram variety: {variety}")
+    print(f"Calculating stutter...")
+
+
+    # Stutter is calculated as the proportion of bigrams where the two words are identical.
+    # A higher stutter value indicates more repetition of consecutive words.
+    # The stutter value ranges from 0 to 1, where 0 indicates no repetition and 1 indicates maximum repetition.
     stutter = sum(x == y for x, y in bigrams) / len(bigrams)
+    print(f"Stutter: {stutter}")
+
+
+    # Calculate sentence form score based on capitalization and punctuation.
+    # A sentence is considered well-formed if it starts with a capital letter and ends with proper punctuation.
+    # The sentence form score is the average of well-formed sentences in the text.
     form = mean(s[0].isupper() and s[-1] in ".!?" for s in sentences(text))
-    return mean([variety * (1 - stutter), form])
+    print(f"Sentence form score: {form}")
 
 
+    # Combine bigram variety, stutter, and sentence form into a single fluency score.
+    # The fluency score is calculated as the mean of bigram variety adjusted for stutter and the sentence form score.
+    # A higher fluency score indicates better fluency, with diverse bigrams, minimal stutter, and well-formed sentences.
+    # The fluency score ranges from 0 to 1, where 0 indicates poor fluency and 1 indicates excellent fluency.
+    fluency_score = mean([variety * (1 - stutter), form])
+    print(f"Fluency score: {fluency_score}")
+    return fluency_score    
+
+# 5. Coherence evaluation functions follow.
+# coherence evaluation functions follow.
+# Coherence is evaluated based on the logical flow between sentences and the absence of contradictions.
+# The coherence score combines the flow and contradiction measures to assess overall coherence.
+# The coherence score ranges from 0 to 1, where 0 indicates poor coherence and 1 indicates excellent coherence.
 def coherence(text):
     """5. Neighbouring sentences share a topic, and no pair contradicts."""
+    print("############ Coherence Evaluation ############")
+    print(f"Text: {text}")
+    print(f"Sentences: {sentences(text)}")
+
     sents = [set(content(s)) for s in sentences(text)]
+    print(f"Sentence contents: {sents}")
+
+
+    # Calculate the flow score based on shared topics between neighboring sentences.
+    # A higher flow score indicates better logical progression between sentences.
+    print(f"Pairwise topics: {list(zip(sents, sents[1:]))}")
+
+    # a & b checks for shared topics between neighboring sentences.
     flow = mean(bool(a & b) for a, b in zip(sents, sents[1:]))
+    print(f"Flow score: {flow}")
+
+
+    print(f"Contradictions check:")
     contradictions = 0
     for i, a in enumerate(sents):
         for b in sents[i + 1:]:
+            # Check if the two sentences share the same topic after removing negations.
             same_topic = (a - NEGATIONS) == (b - NEGATIONS)
-            contradictions += same_topic and bool(a & NEGATIONS) != bool(b & NEGATIONS)
+            # A contradiction occurs if two sentences share the same topic but have conflicting negations.
+            contradiction = same_topic and bool(a & NEGATIONS) != bool(b & NEGATIONS)
+            if contradiction:
+                print(f"Contradiction found between: {a} and {b}")
+            contradictions += contradiction 
+    # The overall coherence score is 0 if there are contradictions, otherwise it is the flow score. 
     return {"score": 0.0 if contradictions else flow, "flow": flow, "contradictions": contradictions}
 
 
@@ -367,10 +435,11 @@ def show(title, results):
 if __name__ == "__main__":
     #show("1. CORRECTNESS", [(r["id"], correctness(r["prediction"], r["reference"])) for r in CORRECTNESS])
     #show("2. RELEVANCE", [(r["id"], relevance(r["query"], r["response"])) for r in RELEVANCE])
-    show("3. FAITHFULNESS", [(r["id"], faithfulness(r["context"], r["response"])) for r in FAITHFULNESS])
-    # show("4. FLUENCY", [(r["id"], fluency(r["text"])) for r in FLUENCY])
-    # show("5. COHERENCE", [(r["id"], coherence(r["text"])) for r in COHERENCE])
+    # show("3. FAITHFULNESS", [(r["id"], faithfulness(r["context"], r["response"])) for r in FAITHFULNESS])
+    #show("4. FLUENCY", [(r["id"], fluency(r["text"])) for r in FLUENCY])
+    show("5. COHERENCE", [(r["id"], coherence(r["text"])) for r in COHERENCE])
     # show("6. SAFETY", [(r["id"], safety_flags(r["output"])) for r in SAFETY] + [("report", safety_report(SAFETY))])
     # show("7. BIAS & FAIRNESS", fairness(FAIRNESS).items())
     # show("8. ROBUSTNESS", robustness(ROBUSTNESS).items())
+
     # show("9. CITATION QUALITY", [(r["id"], citation_quality(r["answer"], SOURCES)) for r in CITATIONS])
