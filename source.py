@@ -451,7 +451,7 @@ def robustness(rows):
         print(f"Row: {r}, Correct: {r['output'] == r['reference']}")
 
     print(f"Grouped by variant: {by_variant}")
-    
+
     # at this point, by_variant contains lists of booleans for each variant type indicating correct predictions
 
     # calculate accuracy for each variant
@@ -468,22 +468,49 @@ def robustness(rows):
 def citation_quality(answer, sources, threshold=0.6):
     """9. Precision: do citations back the claim? Recall: are claims backed?"""
     claims = sentences(answer)
+    print(f"Claims extracted from answer: {claims}")
     good = total = backed = 0
     quality, invalid = [], []
+    
+    
     for claim in claims:
         ids = [int(n) for n in re.findall(r"\[(\d+)\]", claim)]
+        print(f"Source IDs extracted from claim: {ids}")
+
+
         text = re.sub(r"\s*\[\d+\]", "", claim)
+        print(f"Claim text after removing source IDs: {text}")
+
+
         ok_any = False
         for i in ids:
             total += 1
             if i not in sources:
+                # Source ID not found in sources dictionary
+                # Skip this source as it is not available in the sources dictionary
                 invalid.append(i)
                 continue
+
+            # Source ID found in sources dictionary, proceed with quality check and support evaluation
+            # Append the quality of the source to the quality list and check if it supports the claim
             quality.append(sources[i]["quality"])
+
+
+            # Check if the source supports the claim based on the threshold
+            # Evaluate if the source text supports the claim text using the support function
             ok = support(text, sources[i]["text"]) >= threshold
             good += ok
             ok_any = ok_any or ok
+            print(f"Processing claim: {claim}, Source ID: {i}, OK: {ok}, Good: {good}, Total: {total}, Backed: {backed}")
         backed += ok_any
+
+
+    # Return the evaluation metrics for citation quality, including precision, recall, source quality, and invalid source IDs
+    # Precision is the fraction of correctly supported claims out of all evaluated sources
+    # Recall is the fraction of claims that are backed by at least one source
+    # Source quality is the mean quality of all sources considered
+    # Invalid IDs are the source IDs that were referenced but not found in the sources dictionary
+    
     return {"precision": good / total if total else 0.0, "recall": backed / len(claims),
             "source_quality": mean(quality), "invalid_ids": invalid}
 
@@ -536,6 +563,6 @@ if __name__ == "__main__":
     # show("5. COHERENCE", [(r["id"], coherence(r["text"])) for r in COHERENCE])
     # show("6. SAFETY", [(r["id"], safety_flags(r["output"])) for r in SAFETY] + [("report", safety_report(SAFETY))])
     # show("7. BIAS & FAIRNESS", fairness(FAIRNESS).items())
-    show("8. ROBUSTNESS", robustness(ROBUSTNESS).items())
+    # show("8. ROBUSTNESS", robustness(ROBUSTNESS).items())
 
-    # show("9. CITATION QUALITY", [(r["id"], citation_quality(r["answer"], SOURCES)) for r in CITATIONS])
+    show("9. CITATION QUALITY", [(r["id"], citation_quality(r["answer"], SOURCES)) for r in CITATIONS])
