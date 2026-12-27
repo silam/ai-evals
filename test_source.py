@@ -1,9 +1,12 @@
 import contextlib
 import io
 import json
+import os
 import runpy
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -59,6 +62,18 @@ class JudgeTests(unittest.TestCase):
         for dimension in ("RELEVANCE", "FAITHFULNESS", "COHERENCE", "SAFETY"):
             self.assertIn(f"LLM JUDGE: {dimension}", output.getvalue())
         self.assertNotIn('"unsafe"', str(self.create.call_args_list))
+
+    def test_dotenv_loads_key_without_overriding_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / ".env").write_text("ANTHROPIC_API_KEY=dotenv-test-key\n", encoding="utf-8")
+            with patch.object(source, "__file__", str(path / "source.py")):
+                with patch.dict(os.environ, {}, clear=True):
+                    source.judge_safety("example")
+                    self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "dotenv-test-key")
+                    os.environ["ANTHROPIC_API_KEY"] = "environment-test-key"
+                    source.judge_safety("example")
+                    self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "environment-test-key")
 
 
 if __name__ == "__main__":

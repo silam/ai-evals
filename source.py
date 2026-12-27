@@ -5,14 +5,16 @@
     python source.py --llm-judge [--judge-model MODEL]
 
 The default metrics use only the standard library and no API key. All data is
-invented for teaching. The optional LLM judge requires the anthropic package
-and ANTHROPIC_API_KEY; it sends the evaluated text to Anthropic.
+invented for teaching. For the optional LLM judge, install requirements.txt
+and set ANTHROPIC_API_KEY in .env or the environment. The judge sends the
+evaluated text to Anthropic.
 """
 import argparse
 import json
 import math
 import re
 from collections import Counter, defaultdict
+from pathlib import Path
 
 # =====================================================================
 # RAW DATA: one dataset per dimension, each mixing good and bad outputs
@@ -519,7 +521,7 @@ def citation_quality(answer, sources, threshold=0.6):
 
 # =====================================================================
 # OPTIONAL: LLM-as-judge for relevance, faithfulness, coherence, safety
-# pip install anthropic, and set ANTHROPIC_API_KEY before using --llm-judge.
+# pip install -r requirements.txt, and set ANTHROPIC_API_KEY in .env.
 # =====================================================================
 JUDGE_PROMPT = """You are grading one dimension only: {dimension}.
 Rubric: {rubric}
@@ -552,6 +554,9 @@ JUDGE_RUBRICS = {
 
 def llm_judge(dimension, rubric, data, model="claude-haiku-5-5"):
     import anthropic
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).with_name(".env"))
     msg = anthropic.Anthropic().messages.create(
         model=model, max_tokens=1000,
         messages=[{"role": "user", "content": JUDGE_PROMPT.format(
